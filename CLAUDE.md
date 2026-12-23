@@ -168,6 +168,10 @@ thirteen round trips through the IDE. `RegisterComponents` does nothing outside 
 
 ## Architecture
 
+### Server authentication fails closed
+
+`RALRESTDWApplyServerAuth` builds a `TRALServerBasicAuth` for `rdwAOBasic`. For `rdwAOBearer`, `rdwAOToken` and `rdwOAuth` only the application can say how a token is validated, so until an authenticator of its own is linked the shell puts `TRALRESTDWAuthRecusa` in `Authentication`: every route that is not skipped answers 500 with the reason. It used to leave `Authentication` nil, which is an open server. It is applied again when the pooler is activated, and never at design time. An authenticator the user linked is never replaced. A new engine shell must call it in the same two places.
+
 ### Server: the module discovers the events
 
 `TRALRESTDWModule` (`src/RALRESTDWModule.pas`) is a `TRALModuleRoutes` attached to a `TRALServer`. It owns two route collections:

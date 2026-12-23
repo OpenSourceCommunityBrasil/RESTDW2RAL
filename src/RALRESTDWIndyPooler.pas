@@ -239,6 +239,12 @@ begin
     Exit;
   end;
 
+  { quem validava o token pode ter saido depois da ultima mudanca de opcao, e
+    com token pedido o servidor nao abre sem ninguem no lugar dele }
+  if AValue and (not (FAuthenticationOptions.AuthorizationOption in
+     [rdwAONone, rdwAOBasic])) then
+    RALRESTDWApplyServerAuth(Self, FAuthenticationOptions, FBasicAuth);
+
   inherited Active := AValue;
 end;
 

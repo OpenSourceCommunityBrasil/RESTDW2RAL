@@ -591,6 +591,21 @@ continua toda disponível. O `Routes.<verbo>.NeedAuthorization` de cada evento v
 `SkipAuthMethods` da rota, então dá para liberar um `GET` público e exigir token no `POST`
 do mesmo evento.
 
+`AuthorizationOption` em Basic a casca configura sozinha, com o `Username` e o `Password` de
+`OptionParams`. Em `rdwAOBearer`, `rdwAOToken` e `rdwOAuth` **você precisa ligar quem valida o
+token**; até lá o servidor recusa com 500, dizendo o que falta, toda requisição que exija
+login (as rotas liberadas em `SkipAuthMethods` continuam respondendo). Versões anteriores
+deixavam esse servidor aberto, sem pedir credencial nenhuma:
+
+```pascal
+RALServerJWTAuth1.SignSecretKey := MinhaChave;
+RESTDWIdServicePooler1.Authentication := RALServerJWTAuth1;
+RESTDWIdServicePooler1.AuthenticationOptions.AuthorizationOption := rdwAOBearer;
+```
+
+O cliente manda o token por um `TRALClientJWTAuth` no `Authentication` dele. Para emitir o
+token com `GetToken`, use em `Secrets` a mesma chave.
+
 ---
 
 ## De/Para: RDW → RESTDW2RAL

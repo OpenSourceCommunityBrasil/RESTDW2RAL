@@ -373,7 +373,11 @@ type
   filha. O que essas cascas NAO precisam e repetir a regra: ela e a mesma para
   todas, entao mora aqui, recebendo o servidor como parametro. }
 
-/// AuthenticationOptions -> o componente de autenticacao que o RAL espera
+{ AuthenticationOptions -> o componente de autenticacao que o RAL espera.
+  Basic sai pronto. Bearer, Token e OAuth precisam de quem valide o token, e
+  isso so o servidor sabe configurar (um TRALServerJWTAuth com a SignSecretKey,
+  por exemplo): ate ele estar ligado, a casca recusa toda requisicao que exija
+  login, em vez de deixar o servidor aberto. }
 procedure RALRESTDWApplyServerAuth(AServer: TRALServer;
                                    AOptions: TRALRESTDWAuthOptions;
                                    var ABasic: TRALServerBasicAuth);
@@ -407,6 +411,9 @@ procedure RALRESTDWApplyIPConfig(AServer: TRALServer;
 procedure RALRESTDWApplyPathTraversal(AServer: TRALServer; AValue: Boolean);
 
 implementation
+
+uses
+  RALConsts, RALMIMETypes, RALRequest, RALResponse;
 
 { TRALRESTDWAuthTokenParam }
 
@@ -775,6 +782,45 @@ end;
 
 { ------------------------------------------------------------------ de/para }
 
+{ TRALRESTDWAuthRecusa }
+
+type
+  { Quem fica no lugar do autenticador que ainda nao foi ligado: recusa tudo.
+    Responde 500, como o TRALServerJWTAuth sem chave, porque a falta e do
+    servidor e nao de quem chamou - e assim a protecao contra forca bruta nao
+    bloqueia o IP de um cliente que mandou o token certo. }
+  TRALRESTDWAuthRecusa = class(TRALAuthServer)
+  public
+    procedure Validate(ARequest: TRALRequest; AResponse: TRALResponse); override;
+  end;
+
+const
+  cAuthSemValidador: StringRAL =
+    'RESTDW2RAL: AuthorizationOption pede token, mas o servidor nao tem quem o ' +
+    'valide. Ligue em Authentication um TRALServerJWTAuth com a SignSecretKey.';
+
+procedure TRALRESTDWAuthRecusa.Validate(ARequest: TRALRequest;
+  AResponse: TRALResponse);
+begin
+  AResponse.Answer(HTTP_InternalError, cAuthSemValidador, rctTEXTPLAIN);
+end;
+
+{ A recusa pertence ao servidor e e reaproveitada: trocar a opcao em execucao
+  nao pode destruir um objeto que outra requisicao esteja usando }
+function RecusaDoServidor(AServer: TRALServer): TRALRESTDWAuthRecusa;
+var
+  vInt1: Integer;
+begin
+  for vInt1 := 0 to AServer.ComponentCount - 1 do
+    if AServer.Components[vInt1] is TRALRESTDWAuthRecusa then
+    begin
+      Result := TRALRESTDWAuthRecusa(AServer.Components[vInt1]);
+      Exit;
+    end;
+
+  Result := TRALRESTDWAuthRecusa.Create(AServer);
+end;
+
 procedure RALRESTDWApplyServerAuth(AServer: TRALServer;
   AOptions: TRALRESTDWAuthOptions; var ABasic: TRALServerBasicAuth);
 begin
@@ -785,8 +831,16 @@ begin
   begin
     { so desliga o que esta camada ligou: quem apontou o Authentication para um
       autenticador proprio nao perde o dele }
-    if (ABasic <> nil) and (AServer.Authentication = ABasic) then
+    if (AServer.Authentication <> nil) and
+       ((AServer.Authentication = ABasic) or
+        (AServer.Authentication is TRALRESTDWAuthRecusa)) then
       AServer.Authentication := nil;
+
+    { no designer nada e servido, e a recusa apareceria no Object Inspector }
+    if (AOptions.AuthorizationOption <> rdwAONone) and
+       (AServer.Authentication = nil) and
+       (not (csDesigning in AServer.ComponentState)) then
+      AServer.Authentication := RecusaDoServidor(AServer);
     Exit;
   end;
 
