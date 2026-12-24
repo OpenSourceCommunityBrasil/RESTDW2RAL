@@ -258,11 +258,11 @@ begin
   begin
     try
       case AEventType of
-        seGET    : FRALClient.Get(vUrl, nil, ebMultiThread);
-        sePOST   : FRALClient.Post(vUrl, nil, ebMultiThread);
-        sePUT    : FRALClient.Put(vUrl, nil, ebMultiThread);
-        seDELETE : FRALClient.Delete(vUrl, nil, ebMultiThread);
-        sePATCH  : FRALClient.Patch(vUrl, nil, ebMultiThread);
+        seGET    : FRALClient.Get(vUrl, TRALThreadClientResponse(nil), ebMultiThread);
+        sePOST   : FRALClient.Post(vUrl, TRALThreadClientResponse(nil), ebMultiThread);
+        sePUT    : FRALClient.Put(vUrl, TRALThreadClientResponse(nil), ebMultiThread);
+        seDELETE : FRALClient.Delete(vUrl, TRALThreadClientResponse(nil), ebMultiThread);
+        sePATCH  : FRALClient.Patch(vUrl, TRALThreadClientResponse(nil), ebMultiThread);
       end;
       Result := True;
     except
