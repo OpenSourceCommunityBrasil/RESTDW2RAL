@@ -76,6 +76,12 @@
         <PackageName Value="PascalRAL"/>
       </Item>
       <Item>
+        <PackageName Value="ralpluginauthpackage"/>
+      </Item>
+      <Item>
+        <PackageName Value="ralstoragepackage"/>
+      </Item>
+      <Item>
         <PackageName Value="FCL"/>
       </Item>
     </RequiredPkgs>

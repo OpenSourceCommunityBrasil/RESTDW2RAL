@@ -129,6 +129,7 @@ type
   TRALRESTDWPoolerDB = class(TComponent)
   private
     FActive: Boolean;
+    FAllowAnySQL: Boolean;
     FCompression: Boolean;
     FEncoding: TRALRESTDWEncodeSelect;
     FParamCreate: Boolean;
@@ -157,6 +158,13 @@ type
     { Com False o servidor nao publica a rota de banco, que e o mesmo efeito do
       pooler desligado no RDW. }
     property Active: Boolean read FActive write FActive default False;
+    { O cliente do RDW manda o proprio SQL, e o RAL 2.0 o recusa com 403
+      enquanto o servidor nao disser que aceita. True (o padrao) aceita, que e
+      como o RDW sempre funcionou: quem passa pela autenticacao do servidor roda
+      o que o usuario do banco puder. Com False o modulo so roda o que um
+      OnValidateSQL escrito no TRALDBModule aprovar. }
+    property AllowAnySQL: Boolean read FAllowAnySQL write FAllowAnySQL
+      default True;
 
     { --- aceitos e inertes --- }
     property Compression: Boolean read FCompression write FCompression default False;
@@ -295,6 +303,7 @@ constructor TRALRESTDWPoolerDB.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FEncoding := esUtf8;
+  FAllowAnySQL := True;
   { casa com o DataRoute que o TRESTDataBase do cliente ja traz de fabrica }
   FDataRoute := '/datadm';
 end;
@@ -324,6 +333,7 @@ begin
     AModule.DatabaseLink := {$IFDEF RALRESTDW_ZEOS}'Zeos'{$ELSE}'FireDAC'{$ENDIF};
   {$ENDIF}
   AModule.DatabaseType := FRESTDriver.TipoRAL;
+  AModule.AllowAnySQL := FAllowAnySQL;
 
   { Os parametros saem da conexao que o driver aponta, com os nomes que todo
     componente de conexao usa. }

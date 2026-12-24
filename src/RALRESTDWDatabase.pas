@@ -27,7 +27,7 @@ interface
 uses
   Classes, SysUtils,
   RALTypes, RALClient, RALAuthentication, RALCompress, RALDBConnection,
-  RALDBTypes,
+  RALStorageTypes,
   RALRESTDWTypes, RALRESTDWOptions, RALRESTDWMassive;
 
 type

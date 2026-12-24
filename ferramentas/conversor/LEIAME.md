@@ -196,7 +196,9 @@ o componente `RESTDWClientSQL1` viraria `RALRESTDWClientSQL1` e o handler
 ## Depois de rodar
 
 1. Instale os pacotes: `PascalRAL`, `PascalRALDsgn`, o engine, `RALRESTDW` e —
-   se usar dataset — `RALRESTDWDB`.
+   se usar dataset — `RALRESTDWDB`. O `RALRESTDW` também exige
+   `RALPluginAuthPackage` e `RALStoragePackage`, e o `RALRESTDWIndy` o
+   `RALModuleWebPackage` (o instalador do RAL os traz junto).
 2. Troque o transporte: o pooler/servidor do RDW vira `TRALServer` +
    `TRALRESTDWModule`; no cliente, `TRALClient` (e `TRALDBConnection` para banco).
 3. Compile e leia os erros que sobrarem: são exatamente os pontos que precisam de

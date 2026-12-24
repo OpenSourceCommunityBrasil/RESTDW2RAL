@@ -272,7 +272,8 @@ end;
 procedure TRALRESTDWIndyServicePooler.AplicarOpcoes;
 begin
   RALRESTDWApplyServerAuth(Self, FAuthenticationOptions, FBasicAuth);
-  RALRESTDWApplyCripto(FCriptOptions, CriptoOptions);
+  RALRESTDWApplyServerCripto(Self, FCriptOptions);
+  RALRESTDWApplyCompress(Self);
   RALRESTDWApplyCORS(Self, FCORS, FCORSCustomHeaders);
   RALRESTDWApplyIPConfig(Self, FServerIPVersionConfig);
   RALRESTDWApplyPathTraversal(Self, FPathTraversalRaiseError);

@@ -11,7 +11,8 @@ Três projetos, prontos para rodar. Rode o **servidor** primeiro.
 
 ## Antes de abrir
 
-Instale, nesta ordem: `PascalRAL`, `PascalRALDsgn`, o pacote do engine
+Instale, nesta ordem: `PascalRAL`, `PascalRALDsgn`, `RALPluginAuthPackage`,
+`RALStoragePackage`, o pacote do engine
 (`IndyRAL` para o servidor, `NetHttpRAL` para o cliente Delphi, `fpHttpRAL`
 para o Lazarus) e por fim `RALRESTDW`.
 

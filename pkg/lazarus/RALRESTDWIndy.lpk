@@ -31,6 +31,9 @@
       <Item>
         <PackageName Value="indyral"/>
       </Item>
+      <Item>
+        <PackageName Value="ralmodulewebpackage"/>
+      </Item>
     </RequiredPkgs>
     <UsageOptions>
       <UnitPath Value="$(PkgOutDir)"/>

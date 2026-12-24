@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Both halves matter equally: the server side (`TRALRESTDWModule` + `TRALRESTDWServerEvents`) and the client side (`TRALRESTDWClientEvents`). A change that only serves one of them is half a change.
 
-It ships **three packages per compiler**, split so that nobody carries what they do not use. `RALRESTDW` is the events half plus the client transport, the DataModule, the massive types and the server context, and depends only on PascalRAL; `RALRESTDWDB` adds `TRALRESTDWClientSQL`, `TRALRESTDWDatabase` and `TRALRESTDWPoolerDB`, and needs a RAL database link (`RALDBFireDACLink` on Delphi, `raldbsqldblink` on Lazarus); `RALRESTDWIndy` adds the server transport and needs `IndyRAL`. A new unit goes in four places **of the package it belongs to**: the `.dpk`, the `.dproj` `<DCCReference>` list, the `.lpk`, and the Lazarus-generated `.pas`.
+It ships **three packages per compiler**, split so that nobody carries what they do not use. `RALRESTDW` is the events half plus the client transport, the DataModule, the massive types and the server context, and depends on PascalRAL plus the two packages that took over what it uses from the old core, `RALPluginAuthPackage` and `RALStoragePackage` (and `designide` on Delphi, for `RALRESTDWReg` - in 1.x it came through `PascalRALDsgn`, which is design-only in 2.0); `RALRESTDWDB` adds `TRALRESTDWClientSQL`, `TRALRESTDWDatabase` and `TRALRESTDWPoolerDB`, and needs `RALDBPackage` and a RAL database driver package (`RALDBFireDACPackage` on Delphi, `raldbsqldbpackage` on Lazarus; `RALDBFireDACLink`/`raldbsqldblink` in RAL 1.x); `RALRESTDWIndy` adds the server transport and needs `IndyRAL` and `RALModuleWebPackage` (the pooler serves `RootPath` through `TRALWebModule`). **This branch (`2.0`) follows RAL 2.0; `dev` stays on RAL 1.x.** A new unit goes in four places **of the package it belongs to**: the `.dpk`, the `.dproj` `<DCCReference>` list, the `.lpk`, and the Lazarus-generated `.pas`.
 
 There is also `ferramentas/conversor`: `uConversor.pas` holds every rule and **three shells** stand over it - `rdw2ral.dpr` (console), `gui/rdw2ralgui.dpr` (Delphi window) and `gui-lazarus/rdw2ralgui.lpi` (Lazarus window). **Change the rule in the unit, never in a shell**, or they drift apart. A window is the path a migrating user is meant to take; the console is for scripting. The engine compiles on both compilers, which is why it carries no `System.IOUtils` and no generics: the file helpers at the top of the implementation are the replacement, and `PacotesDoIDE` is the one place that differs - the Delphi registry on one side, Lazarus's `staticpackages.inc` on the other, answering the same question about which engine packages the user has installed.
 
@@ -37,7 +37,7 @@ Three rules follow from that, and breaking any of them breaks a migrated project
 It is an IDE component package, not an application: no `main`, **no test suite and no CI** (`.github/` holds only `FUNDING.yml`). Fifteen units in `src/`, demos under `exemplo/`.
 
 **Reference checkouts, all sibling directories, all read-only — never edit them:**
-- `../PascalRAL` — the RAL we build against (branch `dev`). Has its own `CLAUDE.md`; read it for `StringRAL`/`IntegerRAL`, `{$IFDEF FPC}@{$ENDIF}` on method pointers, `FixRoute`, `TRALParams`, typed params, `TRALModuleRoutes`, and the compiler recipes.
+- `../PascalRAL-dev` — the RAL we build against: **2.0** (branch `dev`). RAL 1.x no longer compiles; the last commit for it is `3ac2d14`. Has its own `CLAUDE.md`; read it for `StringRAL`/`IntegerRAL`, `{$IFDEF FPC}@{$ENDIF}` on method pointers, `FixRoute`, `TRALParams`, typed params, `TRALModuleRoutes`, and the compiler recipes.
 - `../RDW_Phoenix` — REST Dataware 2.1 (`OpenSourceCommunityBrasil/REST-DataWare`). The authority on what a member should be called and do. `CORE/Source/Basic/uRESTDW{Params,ServerEvents}.pas` and `CORE/Source/Consts/uRESTDWConsts.pas` carry almost all of it.
 - `../RDW` — an older RDW checkout. Its `CORE/demos/Delphi/VCL` is where the real demos used to test the converter come from, and it is the authority on the 1.4.3 handler shape.
 
@@ -45,7 +45,7 @@ It is an IDE component package, not an application: no `main`, **no test suite a
 
 There is nothing to run as a test. Verification is: compile the package, compile the demos, then run the demos against each other.
 
-Install order — `RALRESTDW` requires `PascalRALDsgn`, which requires `PascalRAL` + `designide`:
+Install order — `RALRESTDW` requires `designide`, `PascalRAL`, `RALPluginAuthPackage` and `RALStoragePackage`:
 
 ```powershell
 $bds = "C:\Program Files (x86)\Embarcadero\Studio\23.0"
@@ -54,9 +54,9 @@ $dlp = "$bds\lib\Win32\release;$pub\Dcp"
 
 # one per package, with the runtime list its .dpk actually requires
 msbuild pkg\delphi\RALRESTDW.dproj     /t:Build /p:Config=Release /p:Platform=Win32 `
-  /p:DelphiLibraryPath="$dlp" /p:UsePackages=true /p:DCC_UsePackage="rtl;PascalRALDsgn"
-msbuild pkg\delphi\RALRESTDWDB.dproj   ... /p:DCC_UsePackage="rtl;RALRESTDW;RALDBFireDACLink"
-msbuild pkg\delphi\RALRESTDWIndy.dproj ... /p:DCC_UsePackage="rtl;RALRESTDW;IndyRAL"
+  /p:DelphiLibraryPath="$dlp" /p:UsePackages=true /p:DCC_UsePackage="rtl;designide;PascalRAL;RALPluginAuthPackage;RALStoragePackage"
+msbuild pkg\delphi\RALRESTDWDB.dproj   ... /p:DCC_UsePackage="rtl;RALRESTDW;RALDBPackage;RALDBFireDACPackage"
+msbuild pkg\delphi\RALRESTDWIndy.dproj ... /p:DCC_UsePackage="rtl;RALRESTDW;IndyRAL;RALModuleWebPackage"
 
 # on Lazarus, installing means rebuilding the IDE, and only the design package installs
 lazbuild --add-package --build-ide= pkg\lazarus\RALRESTDWDsgn.lpk
@@ -65,7 +65,7 @@ lazbuild --add-package --build-ide= pkg\lazarus\RALRESTDWDsgn.lpk
 Four things about that command line, each of which has already cost an afternoon:
 
 - **`/p:DelphiLibraryPath` is not optional on a workstation with many components installed.** Plain `msbuild` dies with `MSB6003` / "dcc could not be run": the targets fold the IDE's whole library path into `-U`, `-R`, `-I` **and** `-O`. `../PascalRAL/CLAUDE.md` has the long version. `%BDSLIB%` is empty outside `rsvars.bat`, so spell the path out.
-- **`/p:UsePackages=true` with the right `/p:DCC_UsePackage`, or the `.bpl` comes out statically linked** and the IDE refuses it with a duplicate-unit error. Healthy sizes here: `RALRESTDW` 208 KB, `RALRESTDWDB` 92, `RALRESTDWIndy` 36.
+- **`/p:UsePackages=true` with the right `/p:DCC_UsePackage`, or the `.bpl` comes out statically linked** and the IDE refuses it with a duplicate-unit error. Healthy sizes here: `RALRESTDW` 208 KB, `RALRESTDWDB` 92, `RALRESTDWIndy` 36 (on RAL 2.0, Delphi 13 Win32 optimized: 198, 91, 37).
 - **The `.dproj` lists are not to be trusted** — `RALRESTDWIndy.dproj` named `RALDBFireDACLink` (copied from the database package) where the `.dpk` requires `IndyRAL`. That is fixed, but check the `.dpk`'s `requires` against the `.dproj` whenever the IDE rewrites one.
 - **Building is installing**: the `.bpl` goes to `$pub\Bpl` and the `.dcp` to `$pub\Dcp`, which is where the registry already points. The IDE has to be closed, or the `.bpl` is in use.
 
@@ -100,7 +100,7 @@ Expected noise, all pre-existing: `W1057` implicit string casts by the hundred (
 $pub = "C:\Users\Public\Documents\Embarcadero\Studio\23.0"   # onde ficam Bpl e Dcp
 & "$bds\bin\dcc32.exe" --no-config -B -Q -NS"..." `
   -U"$bds\lib\win32\release;$pub\Dcp;<repo>\src" -I"<repo>\src" `
-  -LU"rtl;PascalRALDsgn" -N0"<out>\dcu" -LE"<out>" -LN"<out>" RALRESTDW.dpk
+  -LU"rtl;designide;PascalRAL;RALPluginAuthPackage;RALStoragePackage" -N0"<out>\dcu" -LE"<out>" -LN"<out>" RALRESTDW.dpk
 ```
 
 That is how `MaxRedirects` was caught: `TRALClient` only grew it recently, so the shell's
@@ -295,6 +295,10 @@ properties. In a `.dpk` use `Defined(VERxxx)`, never `CompilerVersion`: it has n
 the `requires` clause, and the comparison picks the wrong branch without a word. Up to 10
 Seattle a literal `nil` for a method-pointer parameter of an `overload` is E2250: cast it.
 
+**RAL 2.0 answers 403 to SQL from the client** until `AllowAnySQL` or `OnValidateSQL` says
+otherwise. `TRALRESTDWPoolerDB.AllowAnySQL` (True by default) goes to the module, because the
+RDW client only knows how to send its own SQL.
+
 **A dataset of ours is born with a storage link.** RAL leaves `Storage` nil, and the server only
 answers in the driver's native format when both sides run the same driver - Delphi talking to
 Delphi. A client on the other compiler takes the storage branch, and with no link there it used to
@@ -387,6 +391,7 @@ tested against.
 
 ## Traps
 
+- **On RAL 2.0 the server's CORS, cipher, compression and path traversal are plugins** (RAL 1.3 took `CORSOptions`, `CriptoOptions`, `CompressType` and `Security` off `TRALServer`). The pooler keeps the RDW properties and creates its own plugins from them (`RALRESTDWApplyServerCripto`, `RALRESTDWApplyCompress`, `RALRESTDWApplyCORS`, `RALRESTDWApplyPathTraversal` in `RALRESTDWOptions`): owned by the server, so they die with it and never reach a `.dfm`, and only plugins with that owner are touched - a plugin the user linked by hand is left alone. The compression plugin is always there, because a 2.0 server without one neither compresses nor checks `Content-Encoding`, and the RDW pooler always followed the client's `Accept-Encoding`. A new shell for another engine calls the same functions.
 - **A lone body param travels without its name.** PascalRAL's `EncodeBody` skips multipart when there is exactly one body param and sends the raw value; the name arrives as `ral_body`. This bit both directions — `getevents` sends only `servereventname` when `AccessTag` is empty, and a handler returning just text answers with only `cUndefined`. Both sides now read in two steps (by name, then `Body`). Its own `CLAUDE.md` says not to "fix" this in RAL, so any new param that can travel alone needs the same two-step read.
 - **The database half needs a PascalRAL from 2026-09-12 or later.** Five defects in RAL's own database code stood between a migrated project and a working query, and all five are fixed upstream now: `GetQueryParams` read `TParam.Size` with `GetInt64Prop` and killed **any query with a parameter** under `$R+` (which the IDE turns on for every Debug build); `TRALDBModule.OpenSQLResponse` used the client's storage link without a nil check and **took the server down** when the client sent none; `CreateStorage` asked a nil class for its `ClassName` while reporting that very problem; the four storage formats let a read-only field - `count(*)`, a computed column - refuse its assignment and lose the whole row; and FPC's `TRALDBBufDataset` kept the fields of the previous statement when the SQL changed. On an older RAL the symptoms come back exactly as described, and none of them has a workaround on this side.
 - **Only `Open` is asynchronous.** `TRALDBConnection` posts `ExecSQL` and `ApplyUpdates`

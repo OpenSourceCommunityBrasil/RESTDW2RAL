@@ -37,7 +37,10 @@
         <PackageName Value="RALRESTDW"/>
       </Item>
       <Item>
-        <PackageName Value="raldbsqldblink"/>
+        <PackageName Value="raldbpackage"/>
+      </Item>
+      <Item>
+        <PackageName Value="raldbsqldbpackage"/>
       </Item>
       <Item>
         <PackageName Value="FCL"/>

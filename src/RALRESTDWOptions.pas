@@ -400,20 +400,67 @@ procedure RALRESTDWApplyBaseURL(ADest: TStrings; AUseSSL: Boolean;
 
 procedure RALRESTDWApplyCripto(AOptions: TRALRESTDWCriptOptions;
                                ADest: TRALCriptoOptions);
+{ O mesmo do lado do servidor. Desde o RAL 2.0 a cifra do servidor e um plugin
+  (TRALCriptoPlugin): a casca cria o seu, com a chave, quando Use esta ligado,
+  e tira quando desliga. }
+procedure RALRESTDWApplyServerCripto(AServer: TRALServer;
+                                     AOptions: TRALRESTDWCriptOptions);
+{ Um servidor do RAL 2.0 sem TRALCompressPlugin nao comprime nem confere
+  Content-Encoding; o do RDW sempre seguiu o Accept-Encoding do cliente, que e
+  o que o plugin faz com CompressType = ctNone. }
+procedure RALRESTDWApplyCompress(AServer: TRALServer);
 { CORS_CustomHeaders do RDW e uma lista 'Header=Valor'; o RAL guarda a origem
-  numa propriedade e os nomes de cabecalho noutra. }
+  numa propriedade e os nomes de cabecalho noutra (num TRALCORSPlugin, desde a
+  2.0, que a casca cria quando CORS esta ligado). }
 procedure RALRESTDWApplyCORS(AServer: TRALServer; AEnabled: Boolean;
                              AHeaders: TStrings);
 /// ServerIPVersionConfig -> IPConfig
 procedure RALRESTDWApplyIPConfig(AServer: TRALServer;
                                  AConfig: TRALRESTDWIPVersionConfig);
-/// PathTraversalRaiseError -> Security.Options
+/// PathTraversalRaiseError -> um TRALPathTraversalPlugin da casca
 procedure RALRESTDWApplyPathTraversal(AServer: TRALServer; AValue: Boolean);
 
 implementation
 
 uses
-  RALConsts, RALMIMETypes, RALRequest, RALResponse;
+  RALPlugin, RALCORS, RALContent, RALSecurity, RALAuthBase, RALConsts,
+  RALMIMETypes, RALRequest, RALResponse, RALRoutes;
+
+{ Os plugins que a casca liga ao servidor sao dela: tem o servidor como Owner,
+  morrem com ele e nunca vao para o .dfm. Um plugin do mesmo tipo que o
+  usuario ligou por conta propria fica de fora - so os de Owner = servidor
+  sao procurados. }
+function PluginDaCasca(AServer: TRALServer; AClass: TRALServerPluginClass;
+  ACriar: Boolean): TRALServerPlugin;
+var
+  vInt1: Integer;
+begin
+  Result := nil;
+  for vInt1 := 0 to AServer.ComponentCount - 1 do
+    if AServer.Components[vInt1] is AClass then
+    begin
+      Result := TRALServerPlugin(AServer.Components[vInt1]);
+      Exit;
+    end;
+
+  if not ACriar then
+    Exit;
+
+  Result := AClass.Create(AServer);
+  AServer.AddPlugin(Result);
+end;
+
+procedure TirarPluginDaCasca(AServer: TRALServer; AClass: TRALServerPluginClass);
+var
+  vPlugin: TRALServerPlugin;
+begin
+  vPlugin := PluginDaCasca(AServer, AClass, False);
+  if vPlugin = nil then
+    Exit;
+
+  AServer.RemovePlugin(vPlugin);
+  vPlugin.Free;
+end;
 
 { TRALRESTDWAuthTokenParam }
 
@@ -791,6 +838,10 @@ type
     bloqueia o IP de um cliente que mandou o token certo. }
   TRALRESTDWAuthRecusa = class(TRALAuthServer)
   public
+    { outro autenticador pode ter sido ligado pela propriedade Server dele:
+      nesse caso quem responde e ele, e este so nao aceita }
+    function Authenticate(ARequest: TRALRequest; AResponse: TRALResponse;
+      ARoute: TRALRoute): TRALAuthResult; override;
     procedure Validate(ARequest: TRALRequest; AResponse: TRALResponse); override;
   end;
 
@@ -798,6 +849,36 @@ const
   cAuthSemValidador: StringRAL =
     'RESTDW2RAL: AuthorizationOption pede token, mas o servidor nao tem quem o ' +
     'valide. Ligue em Authentication um TRALServerJWTAuth com a SignSecretKey.';
+
+function OutroAutenticador(AHost: TRALPluginHost): Boolean;
+var
+  vInt1: IntegerRAL;
+  vPlugin: TRALServerPlugin;
+begin
+  Result := False;
+  if AHost = nil then
+    Exit;
+
+  for vInt1 := 0 to AHost.PluginCount - 1 do
+  begin
+    vPlugin := AHost.GetPlugin(vInt1);
+    if (vPlugin is TRALAuthServer) and vPlugin.Enabled and
+       (not (vPlugin is TRALRESTDWAuthRecusa)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function TRALRESTDWAuthRecusa.Authenticate(ARequest: TRALRequest;
+  AResponse: TRALResponse; ARoute: TRALRoute): TRALAuthResult;
+begin
+  if OutroAutenticador(Host) then
+    Result := arForbidden
+  else
+    Result := inherited Authenticate(ARequest, AResponse, ARoute);
+end;
 
 procedure TRALRESTDWAuthRecusa.Validate(ARequest: TRALRequest;
   AResponse: TRALResponse);
@@ -839,6 +920,7 @@ begin
     { no designer nada e servido, e a recusa apareceria no Object Inspector }
     if (AOptions.AuthorizationOption <> rdwAONone) and
        (AServer.Authentication = nil) and
+       (not OutroAutenticador(AServer)) and
        (not (csDesigning in AServer.ComponentState)) then
       AServer.Authentication := RecusaDoServidor(AServer);
     Exit;
@@ -932,14 +1014,47 @@ begin
     ADest.Key := AOptions.Key;
 end;
 
+procedure RALRESTDWApplyServerCripto(AServer: TRALServer;
+  AOptions: TRALRESTDWCriptOptions);
+begin
+  if AServer = nil then
+    Exit;
+
+  if not AOptions.Use then
+  begin
+    TirarPluginDaCasca(AServer, TRALCriptoPlugin);
+    Exit;
+  end;
+
+  TRALCriptoPlugin(PluginDaCasca(AServer, TRALCriptoPlugin, True)).Key :=
+    AOptions.Key;
+end;
+
+procedure RALRESTDWApplyCompress(AServer: TRALServer);
+begin
+  if AServer <> nil then
+    PluginDaCasca(AServer, TRALCompressPlugin, True);
+end;
+
 procedure RALRESTDWApplyCORS(AServer: TRALServer; AEnabled: Boolean;
   AHeaders: TStrings);
 var
   vInt1, vPos: Integer;
   vNome, vValor: StringRAL;
   vLista: TStringList;
+  vCORS: TRALCORSOptions;
 begin
-  if (AServer = nil) or (not AEnabled) or (AHeaders = nil) then
+  if AServer = nil then
+    Exit;
+
+  if not AEnabled then
+  begin
+    TirarPluginDaCasca(AServer, TRALCORSPlugin);
+    Exit;
+  end;
+
+  vCORS := TRALCORSPlugin(PluginDaCasca(AServer, TRALCORSPlugin, True)).Options;
+  if AHeaders = nil then
     Exit;
 
   vLista := TStringList.Create;
@@ -954,13 +1069,13 @@ begin
       vValor := Trim(Copy(AHeaders[vInt1], vPos + 1, MaxInt));
 
       if SameText(vNome, 'Access-Control-Allow-Origin') then
-        AServer.CORSOptions.AllowOrigin := vValor
+        vCORS.AllowOrigin := vValor
       else if SameText(vNome, 'Access-Control-Allow-Headers') then
       begin
         { Allow-Methods nao entra: o RAL responde com os verbos que a rota
           realmente aceita, que e mais certo do que uma lista fixa. }
         vLista.CommaText := vValor;
-        AServer.CORSOptions.AllowHeaders.Assign(vLista);
+        vCORS.AllowHeaders.Assign(vLista);
       end;
     end;
   finally
@@ -984,9 +1099,9 @@ begin
     Exit;
 
   if AValue then
-    AServer.Security.Options := AServer.Security.Options + [rsoPathTransvBlackList]
+    PluginDaCasca(AServer, TRALPathTraversalPlugin, True)
   else
-    AServer.Security.Options := AServer.Security.Options - [rsoPathTransvBlackList];
+    TirarPluginDaCasca(AServer, TRALPathTraversalPlugin);
 end;
 
 end.

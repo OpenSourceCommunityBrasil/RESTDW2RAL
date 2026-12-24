@@ -18,7 +18,7 @@ interface
 
 uses
   Classes, SysUtils, DateUtils, DB,
-  RALTypes, RALDBTypes, RALDBConnection, RALJson, RALRESTDWTypes,
+  RALTypes, RALStorageTypes, RALDBConnection, RALJson, RALRESTDWTypes,
   RALRESTDWMassive, RALStorage, RALStorageBIN,
   {$IFDEF FPC}
     RALDBBufDataset;

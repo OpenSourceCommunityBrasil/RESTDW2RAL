@@ -158,13 +158,17 @@ chamada.
 | --- | --- |
 | Delphi | XE ou superior (testado do XE2 ao 13; o XE ainda não) |
 | Lazarus | 2.x / FPC 3.2+ |
-| PascalRAL | pacotes `PascalRAL` + `PascalRALDsgn` instalados |
+| PascalRAL | **2.0** (branch `dev`), com `PascalRAL`, `PascalRALDsgn`, `RALPluginAuthPackage` e `RALStoragePackage` instalados (e os que eles pedem) |
 | Engine | qualquer um do RAL: `IndyRAL`, `SynopseRAL`, `NetHttpRAL`, `fpHttpRAL`, `SaguiRAL`… |
 
-**Delphi:** instale `PascalRAL` e `PascalRALDsgn`, depois abra `pkg/delphi/RALRESTDW.dproj`,
+O RESTDW2RAL acompanha o RAL 2.0 e não compila mais com o RAL 1.x: os pacotes mudaram de nome,
+a autenticação, o storage e o módulo web saíram do núcleo, e CORS, cifra e compressão do
+servidor viraram plugins. Quem ainda está no RAL 1.2 usa o RESTDW2RAL do commit `3ac2d14`.
+
+**Delphi:** instale os pacotes do RAL da tabela, depois abra `pkg/delphi/RALRESTDW.dproj`,
 compile e **Install**. Adicione `src` ao *Library Path*.
 
-**Lazarus:** instale `pascalral` e `pascalraldsgn`, depois `pkg/lazarus/RALRESTDW.lpk` →
+**Lazarus:** instale `pascalral`, `pascalraldsgn`, `ralpluginauthpackage` e `ralstoragepackage`, depois `pkg/lazarus/RALRESTDW.lpk` →
 **Use → Install**.
 
 A paleta ganha **RAL - RDWModule** (`TRALRESTDWServerEvents`, `TRALRESTDWClientEvents`,
@@ -174,9 +178,9 @@ A paleta ganha **RAL - RDWModule** (`TRALRESTDWServerEvents`, `TRALRESTDWClientE
 
 | pacote | o que traz | do que depende |
 | --- | --- | --- |
-| `RALRESTDW` | eventos, params, o cliente, o DataModule, massive, contexto | só do PascalRAL |
-| `RALRESTDWDB` | `TRALRESTDWClientSQL`, `TRALRESTDWDatabase`, `TRALRESTDWPoolerDB` | link de banco do RAL |
-| `RALRESTDWIndy` | `TRALRESTDWIndyServicePooler` | `IndyRAL` |
+| `RALRESTDW` | eventos, params, o cliente, o DataModule, massive, contexto | `PascalRAL`, `RALPluginAuthPackage` e `RALStoragePackage` |
+| `RALRESTDWDB` | `TRALRESTDWClientSQL`, `TRALRESTDWDatabase`, `TRALRESTDWPoolerDB` | `RALDBPackage` e o pacote do banco |
+| `RALRESTDWIndy` | `TRALRESTDWIndyServicePooler` | `IndyRAL` e `RALModuleWebPackage` |
 
 A separação existe para ninguém carregar o que não usa: quem só é cliente de eventos
 não puxa FireDAC nem Indy junto.
@@ -185,16 +189,23 @@ não puxa FireDAC nem Indy junto.
 
 Quem vem do `TRESTDWClientSQL` instala também `RALRESTDWDB` — `pkg/delphi/RALRESTDWDB.dproj`
 ou `pkg/lazarus/RALRESTDWDB.lpk`. Ele é um pacote à parte de propósito: depende do link de
-banco do RAL (`RALDBFireDACLink` no Delphi, `raldbsqldblink` no Lazarus), e quem só usa
+banco do RAL (`RALDBFireDACPackage` no Delphi, `raldbsqldbpackage` no Lazarus), e quem só usa
 eventos não deve carregar FireDAC junto. Ele traz o `TRALRESTDWClientSQL` para a mesma
 paleta **RAL - RDWModule**.
 
-**Delphi XE, XE2 e XE3** não têm FireDAC: neles o pacote de banco usa o Zeos (`RALDBZeosLink`)
+**Delphi XE, XE2 e XE3** não têm FireDAC: neles o pacote de banco usa o Zeos (`RALDBZeosPackage`)
 sozinho, sem configurar nada, e a conexão do projeto passa a ser uma `TZConnection` (o
 `HostName`, o `Port`, o `User`, o `Password` e o `Database` dela são os que valem, também
 quando o `BeforeConnect` os preenche). Do XE4 em diante, quem preferir o Zeos define
 `RALRESTDW_ZEOS` no pacote e no projeto. O servidor Indy precisa do **Indy 10.6.2 ou mais
 novo**, e o que veio com o XE2 é anterior: instale um atual antes.
+
+O RAL 2.0 recusa o SQL que vem do cliente até o servidor dizer que aceita. O cliente do RDW
+só trabalha assim, então o `TRALRESTDWPoolerDB` já aceita (`AllowAnySQL = True`): quem passa
+pela autenticação do servidor roda o que o usuário do banco puder. Ligue uma autenticação,
+ou ponha `AllowAnySQL = False` e aprove cada comando no `OnValidateSQL` do `TRALDBModule`.
+No RAL puro o padrão é recusar: aqui ele vem ligado só porque a casca é intermediária de
+migração.
 
 ---
 

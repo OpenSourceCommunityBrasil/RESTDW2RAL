@@ -30,7 +30,10 @@ package RALRESTDW;
 
 requires
   rtl,
-  PascalRALDsgn;
+  designide,
+  PascalRAL,
+  RALPluginAuthPackage,
+  RALStoragePackage;
 
 contains
   RALRESTDWModule in '..\..\src\RALRESTDWModule.pas',

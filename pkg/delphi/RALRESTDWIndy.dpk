@@ -30,7 +30,8 @@ package RALRESTDWIndy;
 requires
   rtl,
   RALRESTDW,
-  IndyRAL;
+  IndyRAL,
+  RALModuleWebPackage;
 
 contains
   RALRESTDWIndyPooler in '..\..\src\RALRESTDWIndyPooler.pas',
