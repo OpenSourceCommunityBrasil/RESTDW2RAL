@@ -1,6 +1,7 @@
 { O dataset remoto, no formato do TRESTDWClientSQL.
 
-  Descende do memtable remoto do PascalRAL - TRALDBFDMemTable no Delphi,
+  Descende do memtable remoto do PascalRAL - TRALDBFDMemTable no Delphi
+  (TRALDBZMemTable com RALRESTDW_ZEOS, que e o caso do XE ao XE3),
   TRALDBBufDataset no Lazarus - e acrescenta os nomes e os comportamentos que o
   REST Dataware expoe, para que um formulario portado continue dizendo
   `qry.DataBase`, `qry.UpdateTableName`, `qry.RaiseErrors` e o codigo que abre,
@@ -13,6 +14,8 @@ unit RALRESTDWClientSQL;
 
 interface
 
+{$I RALRESTDW.inc}
+
 uses
   Classes, SysUtils, DateUtils, DB,
   RALTypes, RALDBTypes, RALDBConnection, RALJson, RALRESTDWTypes,
@@ -20,7 +23,7 @@ uses
   {$IFDEF FPC}
     RALDBBufDataset;
   {$ELSE}
-    RALDBFiredacMemTable;
+    {$IFDEF RALRESTDW_ZEOS}RALDBZeosMemTable{$ELSE}RALDBFiredacMemTable{$ENDIF};
   {$ENDIF}
 
 type
@@ -48,7 +51,7 @@ type
   {$IFDEF FPC}
   TRALRESTDWClientSQLBase = TRALDBBufDataset;
   {$ELSE}
-  TRALRESTDWClientSQLBase = TRALDBFDMemTable;
+  TRALRESTDWClientSQLBase = {$IFDEF RALRESTDW_ZEOS}TRALDBZMemTable{$ELSE}TRALDBFDMemTable{$ENDIF};
   {$ENDIF}
 
   { TRALRESTDWClientSQL }
@@ -69,6 +72,9 @@ type
       TRALDBSQLCache privado e deixa o CachedUpdates do FireDAC desligado,
       entao nem ChangeCount nem a lista dele servem de fora. }
     FPendentes: IntegerRAL;
+    { Um Open com ThreadRequest esta por chegar: as linhas dele entram por
+      Append e Post, e nao sao alteracao de ninguem. }
+    FCarregando: Boolean;
     { ligado enquanto o proprio dataset esta gravando e o CommitOnChange puxa
       o ApplyUpdates de dentro do InternalPost }
     FEmPost: Boolean;
@@ -95,6 +101,8 @@ type
     { SortFields + SortOrder + SortCaseSens viram o IndexFieldNames do memtable,
       que e onde o RAL guarda ordenacao. }
     procedure AplicarOrdenacao;
+    /// Abre o dataset vazio, so com os FieldDefs
+    procedure CriarLocal;
     procedure SetMassiveCache(AValue: TRALRESTDWMassiveCache);
     /// repassados ao MassiveCache, que nao enxerga este pacote
     function ContarPendentes: IntegerRAL;
@@ -115,6 +123,8 @@ type
     procedure MasterChanged(ASender: TObject; AField: TField);
     /// True quando a alteracao tem de ir ao servidor na hora
     function CommitOnChange: boolean;
+    /// O Post em curso e o do RAL enchendo o dataset com a resposta
+    function EnchendoDataset: Boolean;
   protected
     { O erro do RAL morre em silencio quando OnError nao esta atribuido. Aqui ele
       sempre passa por este metodo, que avisa quem estiver ouvindo e, se ninguem
@@ -327,7 +337,8 @@ end;
 
 { SortFields e uma lista separada por ponto-e-virgula, igual nos dois lados; o
   que muda e como cada base marca direcao e caixa. No FireDAC os modificadores
-  vao no proprio IndexFieldNames (:D e :C); o TBufDataset do FPC nao os tem, e
+  vao no proprio IndexFieldNames (:D e :C); no Zeos a direcao e a palavra Desc
+  e a caixa nao se escolhe; o TBufDataset do FPC nao os tem, e
   ali a ordenacao sai sempre ascendente e sensivel a caixa. }
 procedure TRALRESTDWClientSQL.SetMassiveCache(AValue: TRALRESTDWMassiveCache);
 begin
@@ -356,6 +367,16 @@ var
 begin
   vOperacao := {$IFDEF FPC}@{$ENDIF}Self.ApplyUpdates;
   AError := not ComErro(vOperacao, AMessage);
+end;
+
+procedure TRALRESTDWClientSQL.CriarLocal;
+begin
+  { o TZMemTable nao tem CreateDataSet: abrir com FieldDefs ja o cria vazio }
+  {$IFDEF RALRESTDW_ZEOS}
+    Open;
+  {$ELSE}
+    CreateDataSet;
+  {$ENDIF}
 end;
 
 procedure TRALRESTDWClientSQL.AplicarOrdenacao;
@@ -390,10 +411,15 @@ begin
       vNome := vNome + Trim(vCampos[vInt1]);
 
       {$IFNDEF FPC}
+      {$IFDEF RALRESTDW_ZEOS}
+      if FSortOrder = soDesc then
+        vNome := vNome + ' Desc';
+      {$ELSE}
       if FSortOrder = soDesc then
         vNome := vNome + ':D';
       if FSortCaseSens = scNo then
         vNome := vNome + ':C';
+      {$ENDIF}
       {$ENDIF}
     end;
 
@@ -576,7 +602,7 @@ begin
     if (vLista <> nil) and (vLista.Count = 0) then
     begin
       if FieldDefs.Count > 0 then
-        CreateDataSet;
+        CriarLocal;
       Exit;
     end;
 
@@ -604,12 +630,12 @@ begin
       fazer daqui - a correcao e uma linha no PascalRAL. }
     raise ERALRESTDWClientSQL.Create(
       'OpenJson depende de abrir o dataset sem servidor, e o ' +
-      'TRALDBFDMemTable do PascalRAL nao permite: o SetActive dele levanta ' +
+      TRALRESTDWClientSQLBase.ClassName + ' do PascalRAL nao permite: o SetActive dele levanta ' +
       'quando RALConnection e nil e vai buscar no servidor quando nao e. ' +
       'Falta ao RAL, no ramo de conexao nula, chamar o inherited em vez de ' +
       'levantar.');
 
-    CreateDataSet;
+    CriarLocal;
 
     if vLista = nil then
       vTotal := 1
@@ -733,9 +759,22 @@ begin
   end;
 end;
 
+{ O storage do RAL enche o dataset linha a linha, com Append e Post, em todo
+  caminho que nao e o nativo do FireDAC. Contadas como alteracao, as linhas da
+  consulta apareciam no MassiveCount e, com AutoCommitData, cada uma chamava
+  ApplyUpdates. }
+function TRALRESTDWClientSQL.EnchendoDataset: Boolean;
+begin
+  if not ControlsDisabled then
+    FCarregando := False;
+  Result := FWaiting or FCarregando;
+end;
+
 procedure TRALRESTDWClientSQL.InternalPost;
 begin
   inherited InternalPost;
+  if EnchendoDataset then
+    Exit;
   Inc(FPendentes);
 
   if CommitOnChange and (not FApplying) then
@@ -843,6 +882,11 @@ end;
 
 procedure TRALRESTDWClientSQL.SetActive(AValue: boolean);
 begin
+  FCarregando := AValue and FThreadRequest;
+  { fechar joga fora o que o RAL guardou para enviar, e a conta vai junto }
+  if not AValue then
+    FPendentes := 0;
+
   { Reentra por dentro do WaitResponse: o callback do RAL chama SetActive de
     novo para ativar o dataset de verdade. Nessa volta nao se espera nada. }
   if FWaiting or FThreadRequest or (not AValue) or

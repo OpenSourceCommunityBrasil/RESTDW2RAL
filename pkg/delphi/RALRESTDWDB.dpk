@@ -30,7 +30,9 @@ package RALRESTDWDB;
 requires
   rtl,
   RALRESTDW,
-  RALDBFireDACLink;
+  { sem FireDAC antes do XE4: ali a metade de banco usa o Zeos - ver RALRESTDW.inc
+    (VER220 a VER240: num .dpk o CompilerVersion ainda nao tem valor) }
+  {$IF Defined(VER220) or Defined(VER230) or Defined(VER240)} RALDBZeosLink {$ELSE} RALDBFireDACLink {$IFEND};
 
 contains
   RALRESTDWClientSQL in '..\..\src\RALRESTDWClientSQL.pas',

@@ -341,11 +341,7 @@ end;
 
 function RALRESTDWInitStrPos: IntegerRAL;
 begin
-  {$IFDEF FPC}
-    Result := 1;
-  {$ELSE}
-    Result := Low(StringRAL);
-  {$ENDIF}
+  Result := POSINISTR;
 end;
 
 function RALRESTDWDecodeStrings(const AValue: StringRAL): StringRAL;

@@ -29,7 +29,7 @@ uses
   {$IFDEF FPC}
     RALDBSQLDB,
   {$ELSE}
-    RALDBFireDAC,
+    {$IFDEF RALRESTDW_ZEOS}RALDBZeos{$ELSE}RALDBFireDAC{$ENDIF},
   {$ENDIF}
   RALRESTDWTypes, RALRESTDWModule, RALRequest;
 
@@ -86,7 +86,8 @@ type
     /// O tipo do RAL correspondente ao ConectionType
     function TipoRAL: TRALDatabaseType;
     { Um parametro da conexao apontada, lido por RTTI. Vazio quando nao houver
-      conexao ou quando ela nao publicar Params. }
+      conexao ou quando ela nao publicar nem Params nem a propriedade de mesmo
+      papel (HostName, User, Port..., caso da TZConnection). }
     function ParamConexao(const ANome: StringRAL): StringRAL;
   published
     property Connection: TComponent read FConnection write FConnection;
@@ -180,6 +181,78 @@ type
 
 implementation
 
+{ O nome da propriedade que faz, numa conexao sem Params (a TZConnection), o
+  papel do parametro. }
+function PropDoParam(const ANome: string): string;
+begin
+  if SameText(ANome, 'User_Name') then
+    Result := 'User'
+  else if SameText(ANome, 'Server') then
+    Result := 'HostName'
+  else
+    Result := ANome;
+end;
+
+{ Um parametro de uma conexao qualquer, do Params ou da propriedade. }
+function LerParamConexao(AConexao: TObject; const ANome: string): string;
+var
+  vProp: PPropInfo;
+  vParams: TObject;
+begin
+  Result := '';
+  if AConexao = nil then
+    Exit;
+
+  vProp := GetPropInfo(AConexao, 'Params');
+  if (vProp <> nil) and (vProp^.PropType^.Kind = tkClass) then
+  begin
+    vParams := GetObjectProp(AConexao, vProp);
+    if vParams is TStrings then
+      Result := TStrings(vParams).Values[ANome];
+    Exit;
+  end;
+
+  vProp := GetPropInfo(AConexao, PropDoParam(ANome));
+  if vProp = nil then
+    Exit;
+  if vProp^.PropType^.Kind = tkInteger then
+  begin
+    { porta 0 e a que ninguem escolheu }
+    if GetOrdProp(AConexao, vProp) <> 0 then
+      Result := IntToStr(GetOrdProp(AConexao, vProp));
+  end
+  else if vProp^.PropType^.Kind in [tkString, tkLString, tkWString,
+    {$IFDEF FPC}tkAString,{$ENDIF} tkUString] then
+    Result := GetStrProp(AConexao, vProp);
+end;
+
+{ O contrario: grava o parametro na conexao que o RAL vai abrir. }
+procedure GravarParamConexao(AConexao: TObject; const ANome, AValor: string);
+var
+  vProp: PPropInfo;
+  vParams: TObject;
+begin
+  if (AConexao = nil) or (AValor = '') then
+    Exit;
+
+  vProp := GetPropInfo(AConexao, 'Params');
+  if (vProp <> nil) and (vProp^.PropType^.Kind = tkClass) then
+  begin
+    vParams := GetObjectProp(AConexao, vProp);
+    if vParams is TStrings then
+      TStrings(vParams).Values[ANome] := AValor;
+    Exit;
+  end;
+
+  vProp := GetPropInfo(AConexao, PropDoParam(ANome));
+  if vProp = nil then
+    Exit;
+  if vProp^.PropType^.Kind = tkInteger then
+    SetOrdProp(AConexao, vProp, StrToIntDef(AValor, 0))
+  else
+    SetStrProp(AConexao, vProp, AValor);
+end;
+
 { TRALRESTDWDriverBase }
 
 constructor TRALRESTDWDriverBase.Create(AOwner: TComponent);
@@ -212,23 +285,8 @@ begin
 end;
 
 function TRALRESTDWDriverBase.ParamConexao(const ANome: StringRAL): StringRAL;
-var
-  vProp: PPropInfo;
-  vParams: TObject;
 begin
-  Result := '';
-  if FConnection = nil then
-    Exit;
-
-  vProp := GetPropInfo(FConnection, 'Params');
-  if (vProp = nil) or (vProp^.PropType^.Kind <> tkClass) then
-    Exit;
-
-  vParams := GetObjectProp(FConnection, vProp);
-  if not (vParams is TStrings) then
-    Exit;
-
-  Result := StringRAL(TStrings(vParams).Values[string(ANome)]);
+  Result := StringRAL(LerParamConexao(FConnection, string(ANome)));
 end;
 
 { TRALRESTDWPoolerDB }
@@ -263,7 +321,7 @@ begin
   {$IFDEF FPC}
     AModule.DatabaseLink := 'SQLDB';
   {$ELSE}
-    AModule.DatabaseLink := 'FireDAC';
+    AModule.DatabaseLink := {$IFDEF RALRESTDW_ZEOS}'Zeos'{$ELSE}'FireDAC'{$ENDIF};
   {$ENDIF}
   AModule.DatabaseType := FRESTDriver.TipoRAL;
 
@@ -358,7 +416,16 @@ begin
     vDestino := ObjetoDaProp(ASender, 'Params');
     if (vOrigem is TStrings) and (vDestino is TStrings) and
        (TStrings(vOrigem).Count > 0) then
-      TStrings(vDestino).Assign(TStrings(vOrigem));
+      TStrings(vDestino).Assign(TStrings(vOrigem))
+    else
+    begin
+      { um dos lados e uma TZConnection, que guarda isso em propriedades }
+      GravarParamConexao(ASender, 'Database', LerParamConexao(vConn, 'Database'));
+      GravarParamConexao(ASender, 'User_Name', LerParamConexao(vConn, 'User_Name'));
+      GravarParamConexao(ASender, 'Password', LerParamConexao(vConn, 'Password'));
+      GravarParamConexao(ASender, 'Server', LerParamConexao(vConn, 'Server'));
+      GravarParamConexao(ASender, 'Port', LerParamConexao(vConn, 'Port'));
+    end;
   finally
     vObj.Free;
   end;

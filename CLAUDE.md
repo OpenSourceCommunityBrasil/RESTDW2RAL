@@ -288,6 +288,13 @@ silent failure:
    resulting `Params` across. Reading the params once at setup is not enough and looks
    right until you try it.
 
+**Before XE4 the database half is Zeos.** `RALRESTDW.inc` defines `RALRESTDW_ZEOS` on XE to XE3
+(no FireDAC there; `RALRESTDW_ANYDAC` opts out) and any later Delphi may define it. A
+`TZConnection` has no `Params`: `LerParamConexao`/`GravarParamConexao` map the names to its
+properties. In a `.dpk` use `Defined(VERxxx)`, never `CompilerVersion`: it has no value yet in
+the `requires` clause, and the comparison picks the wrong branch without a word. Up to 10
+Seattle a literal `nil` for a method-pointer parameter of an `overload` is E2250: cast it.
+
 **A dataset of ours is born with a storage link.** RAL leaves `Storage` nil, and the server only
 answers in the driver's native format when both sides run the same driver - Delphi talking to
 Delphi. A client on the other compiler takes the storage branch, and with no link there it used to
@@ -300,7 +307,10 @@ that branch never looks at the link. This is what makes an FPC client work again
 keeps pending statements in a private `TRALDBSQLCache`, so `ChangeCount` is always 0 and
 the cache is unreachable from a descendant. `TRALRESTDWClientSQL` counts them itself in
 `InternalPost`/`InternalDelete` — that is what `MassiveCount` reports, and what keeps
-`ApplyUpdates` from calling RAL with an empty cache, which faults inside RAL.
+`ApplyUpdates` from calling RAL with an empty cache, which faults inside RAL. The storage
+fills the dataset with `Append`/`Post` on every path that is not FireDAC's native one, so
+those posts are told apart by `EnchendoDataset`: counted, the query's own rows showed up as
+pending and, with `AutoCommitData`, each one called `ApplyUpdates`.
 
 ### O que o conversor troca no código, e por quê
 

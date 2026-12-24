@@ -156,7 +156,7 @@ chamada.
 
 | | |
 | --- | --- |
-| Delphi | XE ou superior (validado no 12 Athens) |
+| Delphi | XE ou superior (testado do XE2 ao 13; o XE ainda não) |
 | Lazarus | 2.x / FPC 3.2+ |
 | PascalRAL | pacotes `PascalRAL` + `PascalRALDsgn` instalados |
 | Engine | qualquer um do RAL: `IndyRAL`, `SynopseRAL`, `NetHttpRAL`, `fpHttpRAL`, `SaguiRAL`… |
@@ -188,6 +188,13 @@ ou `pkg/lazarus/RALRESTDWDB.lpk`. Ele é um pacote à parte de propósito: depen
 banco do RAL (`RALDBFireDACLink` no Delphi, `raldbsqldblink` no Lazarus), e quem só usa
 eventos não deve carregar FireDAC junto. Ele traz o `TRALRESTDWClientSQL` para a mesma
 paleta **RAL - RDWModule**.
+
+**Delphi XE, XE2 e XE3** não têm FireDAC: neles o pacote de banco usa o Zeos (`RALDBZeosLink`)
+sozinho, sem configurar nada, e a conexão do projeto passa a ser uma `TZConnection` (o
+`HostName`, o `Port`, o `User`, o `Password` e o `Database` dela são os que valem, também
+quando o `BeforeConnect` os preenche). Do XE4 em diante, quem preferir o Zeos define
+`RALRESTDW_ZEOS` no pacote e no projeto. O servidor Indy precisa do **Indy 10.6.2 ou mais
+novo**, e o que veio com o XE2 é anterior: instale um atual antes.
 
 ---
 
