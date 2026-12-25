@@ -53,6 +53,7 @@ type
     /// Builds the routes from ClassModule when AutoRoutes is on and none exist
     procedure AutoBuildRoutes;
 
+    procedure SetDomain(const AValue: StringRAL); override;
     procedure SetServer(AValue: TRALServer); override;
     procedure Loaded; override;
   public
@@ -313,6 +314,16 @@ begin
 
   for vInt := 0 to Pred(FRDWRoutes.Count) do
     Result.Add(FRDWRoutes.Items[vInt]);
+end;
+
+procedure TRALRESTDWModule.SetDomain(const AValue: StringRAL);
+begin
+  inherited SetDomain(AValue);
+  { o RAL so refaz o caminho das rotas publicadas: getevents e
+    getservereventslist ficavam sem o Domain, e o cliente que descobre os eventos
+    por ModuleRoute recebia 404 }
+  if FRDWRoutes <> nil then
+    CreateRoutes;
 end;
 
 procedure TRALRESTDWModule.CreateRoutes;

@@ -1197,10 +1197,14 @@ end;
 procedure TRALRESTDWParams.AssignRequest(ARequest: TRALRequest);
 var
   vInt1: IntegerRAL;
-  vParam: TRALRESTDWJSONParam;
+  vParam, vUnico: TRALRESTDWJSONParam;
   vRALParam: TRALParam;
+  vEntradas, vAchados: IntegerRAL;
 begin
   FRequest := ARequest;
+  vUnico := nil;
+  vEntradas := 0;
+  vAchados := 0;
   for vInt1 := 0 to Pred(FParams.Count) do
   begin
     vParam := TRALRESTDWJSONParam(FParams.Items[vInt1]);
@@ -1209,9 +1213,23 @@ begin
       vRALParam := ARequest.ParamByName(vParam.ParamName);
       if (vRALParam = nil) and (vParam.Alias <> '') then
         vRALParam := ARequest.ParamByName(vParam.Alias);
+      Inc(vEntradas);
+      vUnico := vParam;
       if vRALParam <> nil then
+      begin
         vParam.ReadFromRALParam(vRALParam);
+        Inc(vAchados);
+      end;
     end;
+  end;
+
+  { o param sozinho viaja sem o nome, como na resposta - ver AssignResponse. Sem
+    isto o evento de um param so recebia o valor vazio }
+  if (vEntradas = 1) and (vAchados = 0) then
+  begin
+    vRALParam := ARequest.Body;
+    if vRALParam <> nil then
+      vUnico.ReadFromRALParam(vRALParam);
   end;
 end;
 

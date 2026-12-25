@@ -80,6 +80,8 @@ type
     FEmPost: Boolean;
     FResponseDone: boolean;
     FLastError: StringRAL;
+    /// A falha da requisicao em curso, avisada ou nao por um evento
+    FFalha: StringRAL;
     FMasterFields: StringRAL;
     FAutoRefreshOnFilterChanged: boolean;
     FAutoSortOnOpen: boolean;
@@ -140,6 +142,13 @@ type
     procedure SetActive(AValue: boolean); override;
     { Comeco de requisicao: nao ha resposta, e o erro da anterior nao vale mais. }
     procedure IniciarRequisicao;
+    { ExecSQL e ApplyUpdates do RAL 2.0 avisam o OnError e ainda levantam a
+      falha. Quem ja foi avisado pelo InternalError nao recebe de novo: com
+      OnGetDataError ligado o erro e so do evento, e sem ele o WaitResponse
+      levanta, conforme RaiseErrors. }
+    procedure SemRepetirErro(AOperacao: TRALRESTDWOperacao);
+    procedure ExecSQLDoRAL;
+    procedure ApplyUpdatesDoRAL;
     { Segura a chamada ate a resposta chegar.
 
       O RAL manda as operacoes de banco com callback e ExecBehavior padrao
@@ -410,7 +419,11 @@ begin
         vNome := vNome + ';';
       vNome := vNome + Trim(vCampos[vInt1]);
 
-      {$IFNDEF FPC}
+      {$IFDEF FPC}
+      // o bufdataset so reconhece DESC em maiusculas, e nao ignora a caixa por aqui
+      if FSortOrder = soDesc then
+        vNome := vNome + ' DESC';
+      {$ELSE}
       {$IFDEF RALRESTDW_ZEOS}
       if FSortOrder = soDesc then
         vNome := vNome + ' Desc';
@@ -514,6 +527,7 @@ function TRALRESTDWClientSQL.ComErro(AOperacao: TRALRESTDWOperacao;
   var AError: string): Boolean;
 begin
   AError := '';
+  FFalha := '';
   Result := True;
   try
     AOperacao();
@@ -525,12 +539,14 @@ begin
     end;
   end;
 
-  if Result and (FLastError <> '') then
+  { tambem a que foi so para o OnGetDataError: o Boolean e o AError sao de quem
+    chamou assim, com o evento ligado ou nao }
+  if Result and (FFalha <> '') then
   begin
-    AError := String(FLastError);
-    FLastError := '';
+    AError := String(FFalha);
     Result := False;
   end;
+  FLastError := '';
 end;
 
 function TRALRESTDWClientSQL.ApplyUpdates(var AError: string): Boolean;
@@ -743,6 +759,7 @@ procedure TRALRESTDWClientSQL.InternalError(ASender: TObject; AException: String
 begin
   // a falha tambem encerra a espera, senao ela ia ate o timeout
   FResponseDone := True;
+  FFalha := AException;
 
   if Assigned(FOnGetDataError) then
   begin
@@ -809,7 +826,7 @@ end;
 procedure TRALRESTDWClientSQL.ExecSQL;
 begin
   IniciarRequisicao;
-  inherited ExecSQL;
+  SemRepetirErro({$IFDEF FPC}@{$ENDIF}ExecSQLDoRAL);
 
   { Destes tres, so o Open e assincrono: o RAL despacha ExecSQL e ApplyUpdates
     com ebSingleThread, e o callback ja rodou quando o inherited retorna. Como
@@ -853,7 +870,7 @@ begin
       Exit;
 
     IniciarRequisicao;
-    inherited ApplyUpdates;
+    SemRepetirErro({$IFDEF FPC}@{$ENDIF}ApplyUpdatesDoRAL);
 
     { sincrono no RAL, como o ExecSQL - ver o comentario la }
     FResponseDone := True;
@@ -862,6 +879,9 @@ begin
   finally
     FApplying := False;
   end;
+  // recusado: as alteracoes continuam pendentes, para corrigir e mandar de novo
+  if FFalha <> '' then
+    Exit;
   FPendentes := 0;
 
   if FAutoRefreshAfterCommit or FReflectChanges then
@@ -933,6 +953,27 @@ procedure TRALRESTDWClientSQL.IniciarRequisicao;
 begin
   FResponseDone := False;
   FLastError := '';
+  FFalha := '';
+end;
+
+procedure TRALRESTDWClientSQL.ExecSQLDoRAL;
+begin
+  inherited ExecSQL;
+end;
+
+procedure TRALRESTDWClientSQL.ApplyUpdatesDoRAL;
+begin
+  inherited ApplyUpdates;
+end;
+
+procedure TRALRESTDWClientSQL.SemRepetirErro(AOperacao: TRALRESTDWOperacao);
+begin
+  try
+    AOperacao();
+  except
+    if FFalha = '' then
+      raise;
+  end;
 end;
 
 function TRALRESTDWClientSQL.WaitResponse(AUntilActive: boolean): boolean;
