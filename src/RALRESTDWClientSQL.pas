@@ -337,7 +337,7 @@ end;
 
 { SortFields e uma lista separada por ponto-e-virgula, igual nos dois lados; o
   que muda e como cada base marca direcao e caixa. No FireDAC os modificadores
-  vao no proprio IndexFieldNames (:D e :C); no Zeos a direcao e a palavra Desc
+  vao no proprio IndexFieldNames (:D, :N e :DN); no Zeos a direcao e a palavra Desc
   e a caixa nao se escolhe; o TBufDataset do FPC nao os tem, e
   ali a ordenacao sai sempre ascendente e sensivel a caixa. }
 procedure TRALRESTDWClientSQL.SetMassiveCache(AValue: TRALRESTDWMassiveCache);
@@ -415,10 +415,12 @@ begin
       if FSortOrder = soDesc then
         vNome := vNome + ' Desc';
       {$ELSE}
+      if (FSortOrder = soDesc) or (FSortCaseSens = scNo) then
+        vNome := vNome + ':';
       if FSortOrder = soDesc then
-        vNome := vNome + ':D';
+        vNome := vNome + 'D';
       if FSortCaseSens = scNo then
-        vNome := vNome + ':C';
+        vNome := vNome + 'N';
       {$ENDIF}
       {$ENDIF}
     end;
@@ -893,6 +895,10 @@ begin
      (csLoading in ComponentState) or (csDestroying in ComponentState) then
   begin
     inherited SetActive(AValue);
+    // com ThreadRequest os dados chegam por aqui
+    if AValue and FThreadRequest and (not FWaiting) and FAutoSortOnOpen and
+       (Trim(FSortFields) <> '') then
+      AplicarOrdenacao;
     Exit;
   end;
 
@@ -905,6 +911,12 @@ begin
     WaitResponse(True);
   finally
     FWaiting := False;
+  end;
+
+  if Active and FAutoSortOnOpen and (Trim(FSortFields) <> '') then
+  begin
+    AplicarOrdenacao;
+    First;
   end;
 end;
 
